@@ -1,0 +1,6 @@
+# 秘密情報
+.env
+
+# 生成物
+output/
+node_modules/

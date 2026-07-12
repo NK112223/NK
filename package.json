@@ -1,0 +1,16 @@
+{
+  "name": "unify-background",
+  "version": "1.0.0",
+  "description": "写真の背景をリファレンス画像(グレーの作業台スタジオ背景)に統一するCLIツール。Google Gemini (Nano Banana) の画像生成APIを使用。",
+  "type": "module",
+  "bin": {
+    "unify-background": "src/unify-background.mjs"
+  },
+  "scripts": {
+    "unify": "node src/unify-background.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "license": "MIT"
+}
