@@ -1,12 +1,12 @@
 # 背景統一ツール(unify-background)
 
-写真の背景を、指定した**リファレンス背景画像**(例: グレーの作業台スタジオ背景)に統一するCLIツールです。
-ChatGPTと同じOpenAIの画像生成モデル **gpt-image-1** の画像編集APIを使い、被写体はそのままに背景だけをリファレンス画像に差し替えます。
+写真の背景を、指定した**リファレンス背景画像**(グレーの作業台スタジオ背景)に統一するCLIツールです。
+Google Gemini API の画像生成モデル **Nano Banana(gemini-2.5-flash-image)** を使い、被写体はそのままに背景だけをリファレンス画像に差し替えます。
 
 ```
 被写体の写真 + assets/background.png(リファレンス背景)
         │
-        ▼  OpenAI 画像編集API (gpt-image-1)
+        ▼  Gemini API (gemini-2.5-flash-image / Nano Banana)
         │
 出力: 被写体がリファレンス背景の上に自然に合成された画像
 ```
@@ -14,16 +14,18 @@ ChatGPTと同じOpenAIの画像生成モデル **gpt-image-1** の画像編集AP
 ## セットアップ(初回のみ)
 
 1. **Node.js 20以上** をインストール(https://nodejs.org/)
-2. **OpenAI APIキー** を発行: https://platform.openai.com/api-keys
-   - ChatGPTのアカウントとは別に、API利用の課金設定(クレジット購入)が必要です。
-   - ※ gpt-image-1 の利用には組織の本人確認(Verification)が必要な場合があります。
+2. **Gemini APIキー** を発行:
+   1. https://aistudio.google.com/ にGoogleアカウントでログイン
+   2. 「Get API key」→「APIキーを作成」
+   3. キー管理画面から「請求を設定(Set up billing)」でクレジットカードを登録
+      (画像生成モデルは無料枠がないため必須)
 3. リポジトリ直下に `.env` ファイルを作成してキーを記入:
    ```
-   OPENAI_API_KEY=sk-xxxxxxxx
+   GEMINI_API_KEY=xxxxxxxx
    ```
    (`.env.example` をコピーして書き換えればOK。`.env` はコミットされません)
-4. **統一したい背景画像を `assets/background.png` として保存**
-   - 今回のグレーの作業台スタジオ画像をこの名前で置いてください。
+4. 統一したい背景画像を `assets/background.png` に配置
+   - 現在はAIで生成したプレースホルダー背景が入っています。オリジナルのリファレンス画像がある場合は同じファイル名で上書きしてください。
 
 依存パッケージのインストールは不要です(Node標準機能のみ使用)。
 
@@ -51,15 +53,14 @@ node src/unify-background.mjs photos/ -o unified/
 |---|---|---|
 | `-b, --background <path>` | 背景リファレンス画像 | `assets/background.png` |
 | `-o, --out <path>` | 出力ファイル/フォルダ | `output/` |
-| `-s, --size <size>` | `1024x1024` `1536x1024` `1024x1536` `auto` | `1024x1024` |
-| `-q, --quality <q>` | `low` `medium` `high` `auto`(低いほど安い) | `high` |
-| `-p, --prompt <text>` | 合成指示への追記(例: `"被写体を少し左に"`) | なし |
+| `-a, --aspect <ratio>` | 出力のアスペクト比(`1:1` `3:2` `2:3` `4:3` `3:4` `16:9` `9:16` など) | `1:1` |
+| `-p, --prompt <text>` | 合成指示への追記(例: `"subject slightly to the left"`) | なし |
 
 ### 例
 
 ```bash
-# 横長・中品質で安く試す
-node src/unify-background.mjs photos/kit.jpg -s 1536x1024 -q medium
+# 横長で出力
+node src/unify-background.mjs photos/kit.jpg -a 16:9
 
 # 配置の指示を追加
 node src/unify-background.mjs photos/kit.jpg -p "place the subject slightly to the left"
@@ -67,20 +68,27 @@ node src/unify-background.mjs photos/kit.jpg -p "place the subject slightly to t
 
 ## 料金の目安
 
-gpt-image-1 は1枚ごとに課金されます(2025年時点の目安: quality=medium の1024x1024で数円〜十数円/枚、highはその数倍)。まず `-q low` や `-q medium` で仕上がりを確認してから `high` で本番出力するのがおすすめです。
+Nano Banana(gemini-2.5-flash-image)は **1枚あたり $0.039 ≒ 約6円**(1ドル150円換算)です。
+
+| 枚数 | 目安 |
+|---|---|
+| 10枚 | 約60円 |
+| 100枚 | 約600円 |
+| 1,000枚 | 約6,000円 |
+
+レート制限や5xxエラー時は自動でリトライ(最大3回・指数バックオフ)します。
 
 ## 仕組み・カスタマイズ
 
-- 合成の指示文(プロンプト)は `src/unify-background.mjs` の `DEFAULT_PROMPT` にあります。仕上がりの傾向を変えたい場合はここを編集してください。
-- 被写体の忠実度を上げるため `input_fidelity: high` を指定しています。
+- 合成の指示文(プロンプト)は `src/unify-background.mjs` の `DEFAULT_PROMPT` にあります。仕上がりの傾向(影の付け方、配置など)を変えたい場合はここを編集してください。
 - 背景を差し替えたい場合は `assets/background.png` を置き換えるだけです。
 
 ## トラブルシューティング
 
 | 症状 | 対処 |
 |---|---|
-| `OPENAI_API_KEY が設定されていません` | `.env` を作成するか `export OPENAI_API_KEY=...` |
-| `HTTP 401` | APIキーが無効。再発行して `.env` を更新 |
-| `HTTP 403`(verification 関連) | OpenAIの組織設定で本人確認を完了する |
-| `HTTP 429` | レート制限 or クレジット不足。課金残高を確認 |
+| `GEMINI_API_KEY が設定されていません` | `.env` を作成するか `export GEMINI_API_KEY=...` |
+| `HTTP 400 API key not valid` | キーが無効。AI Studioで再発行して `.env` を更新 |
+| `HTTP 429`(RESOURCE_EXHAUSTED) | レート制限 or 課金未設定。AI Studioで請求設定を確認 |
+| `APIの応答に画像が含まれていません` | 安全フィルタ等で画像が返らなかったケース。もう一度実行するか `-p` で指示を調整 |
 | 背景画像が見つからない | `assets/background.png` を配置、または `--background` で指定 |

@@ -2,23 +2,27 @@
 /**
  * unify-background — 写真の背景をリファレンス画像(assets/background.png)に統一するCLI。
  *
- * OpenAI の画像編集API (gpt-image-1) に「被写体の写真」と「背景リファレンス画像」の
- * 2枚を渡し、被写体をそのままリファレンス背景の上に合成した画像を生成します。
+ * Google Gemini API の画像生成モデル「Nano Banana」(gemini-2.5-flash-image) に
+ * 「被写体の写真」と「背景リファレンス画像」の2枚を渡し、
+ * 被写体をそのままリファレンス背景の上に合成した画像を生成します。
  *
  * 使い方:
  *   node src/unify-background.mjs <入力ファイル|入力フォルダ> [オプション]
  *
  * 必要な環境変数:
- *   OPENAI_API_KEY  … OpenAIのAPIキー(.env ファイルにも書けます)
+ *   GEMINI_API_KEY  … Google AI Studio で発行したAPIキー(.env ファイルにも書けます)
  */
 
 import fs from "node:fs";
 import path from "node:path";
 import process from "node:process";
 
+const MODEL = "gemini-2.5-flash-image";
+const API_URL = `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`;
 const DEFAULT_BACKGROUND = path.join(process.cwd(), "assets", "background.png");
 const DEFAULT_OUT_DIR = path.join(process.cwd(), "output");
 const SUPPORTED_EXT = new Set([".png", ".jpg", ".jpeg", ".webp"]);
+const ASPECT_RATIOS = new Set(["1:1", "2:3", "3:2", "3:4", "4:3", "4:5", "5:4", "9:16", "16:9", "21:9"]);
 
 const DEFAULT_PROMPT = `Composite task with two input images.
 The FIRST image contains the subject. The SECOND image is the reference background (a gray hobby-workshop studio table).
@@ -50,7 +54,7 @@ function loadDotEnv() {
 }
 
 function usage() {
-  console.log(`背景統一ツール (OpenAI gpt-image-1)
+  console.log(`背景統一ツール (Gemini / Nano Banana)
 
 使い方:
   node src/unify-background.mjs <入力ファイル|入力フォルダ> [オプション]
@@ -59,15 +63,15 @@ function usage() {
   -b, --background <path>  背景リファレンス画像 (既定: assets/background.png)
   -o, --out <path>         出力先。入力がファイルなら出力ファイル名、
                            フォルダなら出力フォルダ (既定: output/)
-  -s, --size <size>        出力サイズ: 1024x1024 | 1536x1024 | 1024x1536 | auto
-                           (既定: 1024x1024)
-  -q, --quality <q>        low | medium | high | auto (既定: high)
+  -a, --aspect <ratio>     出力のアスペクト比: 1:1 | 3:2 | 2:3 | 4:3 | 3:4 |
+                           16:9 | 9:16 など (既定: 1:1)
   -p, --prompt <text>      合成指示に追記する文章 (例: "被写体を少し左に配置")
   -h, --help               このヘルプを表示
 
 例:
   node src/unify-background.mjs photos/model-kit.jpg
-  node src/unify-background.mjs photos/ -o unified/ -q medium
+  node src/unify-background.mjs photos/ -o unified/
+  node src/unify-background.mjs photos/kit.jpg -a 16:9 -p "subject slightly left"
 `);
 }
 
@@ -76,8 +80,7 @@ function parseArgs(argv) {
     input: null,
     background: DEFAULT_BACKGROUND,
     out: null,
-    size: "1024x1024",
-    quality: "high",
+    aspect: "1:1",
     extraPrompt: "",
   };
   for (let i = 0; i < argv.length; i++) {
@@ -96,13 +99,9 @@ function parseArgs(argv) {
       case "--out":
         opts.out = argv[++i];
         break;
-      case "-s":
-      case "--size":
-        opts.size = argv[++i];
-        break;
-      case "-q":
-      case "--quality":
-        opts.quality = argv[++i];
+      case "-a":
+      case "--aspect":
+        opts.aspect = argv[++i];
         break;
       case "-p":
       case "--prompt":
@@ -131,38 +130,69 @@ function mimeType(filePath) {
   return "application/octet-stream";
 }
 
-function fileToBlob(filePath) {
-  return new Blob([fs.readFileSync(filePath)], { type: mimeType(filePath) });
+function imagePart(filePath) {
+  return {
+    inline_data: {
+      mime_type: mimeType(filePath),
+      data: fs.readFileSync(filePath).toString("base64"),
+    },
+  };
 }
 
-async function editImage({ subjectPath, backgroundPath, prompt, size, quality, apiKey }) {
-  const form = new FormData();
-  form.append("model", "gpt-image-1");
-  form.append("prompt", prompt);
-  form.append("size", size);
-  form.append("quality", quality);
-  form.append("input_fidelity", "high");
-  form.append("n", "1");
-  form.append("image[]", fileToBlob(subjectPath), path.basename(subjectPath));
-  form.append("image[]", fileToBlob(backgroundPath), path.basename(backgroundPath));
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-  const res = await fetch("https://api.openai.com/v1/images/edits", {
-    method: "POST",
-    headers: { Authorization: `Bearer ${apiKey}` },
-    body: form,
+async function editImage({ subjectPath, backgroundPath, prompt, aspect, apiKey }) {
+  const body = JSON.stringify({
+    contents: [
+      {
+        parts: [{ text: prompt }, imagePart(subjectPath), imagePart(backgroundPath)],
+      },
+    ],
+    generationConfig: {
+      imageConfig: { aspectRatio: aspect },
+    },
   });
 
-  if (!res.ok) {
-    const body = await res.text();
-    throw new Error(`APIエラー (HTTP ${res.status}): ${body}`);
-  }
+  let lastError;
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    const res = await fetch(API_URL, {
+      method: "POST",
+      headers: { "x-goog-api-key": apiKey, "Content-Type": "application/json" },
+      body,
+    });
 
-  const json = await res.json();
-  const b64 = json?.data?.[0]?.b64_json;
-  if (!b64) {
-    throw new Error(`APIの応答に画像が含まれていません: ${JSON.stringify(json).slice(0, 500)}`);
+    if (res.status === 429 || res.status >= 500) {
+      lastError = new Error(`APIエラー (HTTP ${res.status}): ${(await res.text()).slice(0, 300)}`);
+      if (attempt < 3) {
+        const wait = 2000 * 2 ** (attempt - 1);
+        process.stdout.write(`リトライ(${wait / 1000}s待機) ... `);
+        await sleep(wait);
+        continue;
+      }
+      throw lastError;
+    }
+
+    if (!res.ok) {
+      throw new Error(`APIエラー (HTTP ${res.status}): ${(await res.text()).slice(0, 500)}`);
+    }
+
+    const json = await res.json();
+    const parts = json?.candidates?.[0]?.content?.parts ?? [];
+    const image = parts.find((p) => p.inlineData?.data);
+    if (image) {
+      return {
+        buffer: Buffer.from(image.inlineData.data, "base64"),
+        mimeType: image.inlineData.mimeType ?? "image/png",
+      };
+    }
+    const text = parts.find((p) => p.text)?.text;
+    const finishReason = json?.candidates?.[0]?.finishReason;
+    throw new Error(
+      `APIの応答に画像が含まれていません (finishReason: ${finishReason ?? "不明"})` +
+        (text ? ` — モデルの返答: ${text.slice(0, 300)}` : "")
+    );
   }
-  return Buffer.from(b64, "base64");
+  throw lastError;
 }
 
 function collectInputs(inputPath) {
@@ -187,12 +217,20 @@ async function main() {
     process.exit(1);
   }
 
-  const apiKey = process.env.OPENAI_API_KEY;
+  const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) {
     console.error(
-      "環境変数 OPENAI_API_KEY が設定されていません。\n" +
-        "  export OPENAI_API_KEY=sk-... を実行するか、リポジトリ直下の .env に\n" +
-        "  OPENAI_API_KEY=sk-... と書いてください。"
+      "環境変数 GEMINI_API_KEY が設定されていません。\n" +
+        "  https://aistudio.google.com/ でAPIキーを発行し、リポジトリ直下の .env に\n" +
+        "  GEMINI_API_KEY=... と書いてください。"
+    );
+    process.exit(1);
+  }
+
+  if (!ASPECT_RATIOS.has(opts.aspect)) {
+    console.error(
+      `対応していないアスペクト比です: ${opts.aspect}\n` +
+        `  対応値: ${[...ASPECT_RATIOS].join(", ")}`
     );
     process.exit(1);
   }
@@ -228,6 +266,7 @@ async function main() {
     ? `${DEFAULT_PROMPT}\nAdditional instructions: ${opts.extraPrompt}`
     : DEFAULT_PROMPT;
 
+  console.log(`モデル: ${MODEL} (Nano Banana)`);
   console.log(`背景リファレンス: ${opts.background}`);
   console.log(`処理する画像: ${inputs.length}枚\n`);
 
@@ -240,15 +279,14 @@ async function main() {
         : path.join(outDir, `${path.parse(subjectPath).name}-unified.png`);
     process.stdout.write(`[${i + 1}/${inputs.length}] ${path.basename(subjectPath)} ... `);
     try {
-      const png = await editImage({
+      const { buffer } = await editImage({
         subjectPath,
         backgroundPath: opts.background,
         prompt,
-        size: opts.size,
-        quality: opts.quality,
+        aspect: opts.aspect,
         apiKey,
       });
-      fs.writeFileSync(outPath, png);
+      fs.writeFileSync(outPath, buffer);
       console.log(`OK → ${outPath}`);
       ok++;
     } catch (err) {
