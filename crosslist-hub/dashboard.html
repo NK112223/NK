@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>CrossList Hub - 横断ストック</title>
+<style>
+  :root { --bg:#f5f6f8; --card:#fff; --ink:#1a1a2e; --sub:#6b7280; --accent:#0f9d8f; --line:#e5e7eb; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:"Hiragino Sans","Yu Gothic UI",sans-serif; background:var(--bg); color:var(--ink); }
+  header { display:flex; align-items:center; gap:10px; padding:12px 20px; background:var(--card); border-bottom:1px solid var(--line); position:sticky; top:0; z-index:5; flex-wrap:wrap; }
+  h1 { font-size:16px; margin:0; white-space:nowrap; }
+  .spacer { flex:1; }
+  button { cursor:pointer; border:1px solid var(--line); background:#fff; border-radius:8px; padding:7px 12px; font-size:12.5px; }
+  button.primary { background:var(--accent); color:#fff; border-color:var(--accent); }
+  button:disabled { opacity:.5; cursor:default; }
+  #status { font-size:12px; color:var(--sub); }
+  main { max-width:1280px; margin:0 auto; padding:16px 20px 60px; }
+  .importbar { display:flex; gap:8px; margin-bottom:4px; }
+  #impUrl { flex:1; padding:9px 12px; border:1px solid var(--line); border-radius:8px; font-size:13px; }
+  #search { width:240px; padding:7px 10px; border:1px solid var(--line); border-radius:8px; font-size:13px; }
+  .note { font-size:11.5px; color:var(--sub); line-height:1.6; margin:6px 0 0; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(280px,1fr)); gap:14px; margin-top:14px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; overflow:hidden; display:flex; flex-direction:column; }
+  .thumbwrap { position:relative; }
+  .thumb { width:100%; aspect-ratio:1; object-fit:cover; background:#eee; display:block; }
+  .src { position:absolute; top:8px; left:8px; font-size:10.5px; padding:2px 8px; border-radius:6px; background:rgba(0,0,0,.65); color:#fff; }
+  .body { padding:10px 12px; display:flex; flex-direction:column; gap:6px; flex:1; }
+  .title { font-size:13px; font-weight:600; line-height:1.4; min-height:2.8em; }
+  .meta { font-size:12px; color:var(--sub); display:flex; gap:10px; align-items:center; }
+  .chips { display:flex; gap:4px; flex-wrap:wrap; }
+  .chip { font-size:10px; padding:2px 7px; border-radius:10px; background:#f3f4f6; color:#9ca3af; border:1px solid var(--line); cursor:pointer; user-select:none; }
+  .chip.on { background:#d1fae5; color:#047857; border-color:#a7f3d0; }
+  .btns { display:grid; grid-template-columns:1fr 1fr 1fr; gap:5px; margin-top:auto; padding-top:8px; }
+  .btns button { font-size:11.5px; padding:6px 2px; }
+  .rowbtns { display:flex; gap:5px; }
+  .rowbtns button { flex:1; font-size:11.5px; padding:6px 2px; }
+  dialog { border:1px solid var(--line); border-radius:12px; max-width:640px; width:94%; }
+  dialog h2 { font-size:15px; margin:0 0 12px; }
+  .frm label { display:block; font-size:12px; color:var(--sub); margin:10px 0 3px; }
+  .frm input, .frm textarea { width:100%; padding:7px 9px; border:1px solid var(--line); border-radius:7px; font-size:13px; font-family:inherit; }
+  .frm textarea { min-height:180px; }
+  .row2 { display:flex; gap:10px; } .row2 > div { flex:1; }
+  .row3 { display:flex; gap:10px; } .row3 > div { flex:1; }
+  .dlgbtns { display:flex; gap:8px; justify-content:flex-end; margin-top:16px; }
+  .danger { color:#dc2626; border-color:#fecaca; }
+  .bgpick { display:grid; grid-template-columns:repeat(auto-fill,minmax(96px,1fr)); gap:8px; margin-top:6px; }
+  .bgopt { border:2px solid var(--line); border-radius:8px; overflow:hidden; cursor:pointer; position:relative; }
+  .bgopt.sel { border-color:var(--accent); box-shadow:0 0 0 2px rgba(15,157,143,.25); }
+  .bgopt img { width:100%; aspect-ratio:1; object-fit:cover; display:block; }
+  .bgopt .lb { font-size:10px; text-align:center; padding:2px 3px; background:#fafafa; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .bgopt .del { position:absolute; top:2px; right:2px; background:rgba(220,38,38,.85); color:#fff; border:none; border-radius:6px; font-size:10px; padding:1px 5px; }
+  .bgimgs { display:grid; grid-template-columns:repeat(auto-fill,minmax(86px,1fr)); gap:8px; margin-top:6px; }
+  .bgimg { position:relative; border:2px solid var(--line); border-radius:8px; overflow:hidden; cursor:pointer; }
+  .bgimg.sel { border-color:var(--accent); }
+  .bgimg img { width:100%; aspect-ratio:1; object-fit:cover; display:block; }
+  .bgimg .tag { position:absolute; bottom:2px; left:2px; font-size:9px; background:rgba(0,0,0,.6); color:#fff; padding:1px 4px; border-radius:4px; }
+  .bgimg .ck { position:absolute; top:3px; left:3px; font-size:13px; color:#fff; text-shadow:0 0 3px #000; }
+  #bgStatus { font-size:12px; color:var(--sub); white-space:pre-wrap; margin-top:8px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>🔁 CrossList Hub</h1>
+  <span id="status">-</span>
+  <div class="spacer"></div>
+  <input id="search" type="search" placeholder="タイトル検索...">
+  <button id="btnSbSync">☁ クラウド同期</button>
+  <button id="btnSyncBase">BASEから一括同期</button>
+  <button id="btnSettings">⚙ 設定</button>
+</header>
+<main>
+  <div class="importbar">
+    <input id="impUrl" placeholder="商品URLを貼り付け（メルカリ / ヤフオク / ヤフーフリマ / ラクマ / eBay / Etsy / BASE）→ タブが開いて自動取込されます">
+    <button id="btnImport" class="primary">取込</button>
+  </div>
+  <div class="note">商品ページを直接見ている時は右下の「📦 ストックに保存」ボタンでも取込可能。転用ボタンは出品フォームへの自動入力まで（<b>出品ボタンは押しません</b>）。チップ（mer/yah/...）はクリックで出品済み✓の手動切替。</div>
+  <div class="grid" id="grid"></div>
+</main>
+
+<dialog id="dlgEdit">
+  <h2>編集</h2>
+  <div class="frm">
+    <label>タイトル</label><input id="ed_title">
+    <div class="row2">
+      <div><label>価格（円・基準価格）</label><input id="ed_price" type="number"></div>
+      <div><label>取込元</label><input id="ed_source" disabled></div>
+    </div>
+    <label>説明文</label><textarea id="ed_detail"></textarea>
+    <div class="rowbtns" style="margin-top:8px">
+      <button id="btnTemplate">ガレキ用テンプレを適用（スケール自動判定）</button>
+    </div>
+  </div>
+  <div class="dlgbtns">
+    <button id="btnDelete" class="danger">削除</button>
+    <div class="spacer"></div>
+    <button id="btnCloseEdit">閉じる</button>
+    <button id="btnSaveEdit" class="primary">保存</button>
+  </div>
+</dialog>
+
+<dialog id="dlgBg">
+  <h2>🎨 AI背景統一（Nano Banana）</h2>
+  <div class="frm">
+    <div id="bg_title" style="font-size:13px;font-weight:600"></div>
+    <label>背景を選択</label>
+    <div class="bgpick" id="bgChoices"></div>
+    <label>処理する画像を選択（クリックで✓切替 ｜ 1枚 ≒ 6円）</label>
+    <div class="bgimgs" id="bgImgs"></div>
+    <label>追加指示（任意・英語推奨。例: "place the subject slightly left"）</label>
+    <input id="bg_extra" placeholder="">
+    <div id="bgStatus"></div>
+  </div>
+  <div class="dlgbtns">
+    <button id="btnCloseBg">閉じる</button>
+    <button id="btnBgRun" class="primary">選択した画像に適用</button>
+  </div>
+</dialog>
+
+<dialog id="dlgSettings">
+  <h2>設定</h2>
+  <div class="frm">
+    <b style="font-size:13px">AI背景統一（Gemini / Nano Banana）</b>
+    <label>Gemini APIキー（https://aistudio.google.com/ で発行）</label><input id="cfg_gemini_key" type="password">
+    <div class="row2">
+      <div><label>取込時に自動で背景統一する枚数（0=自動オフ・1枚≒6円）</label>
+        <select id="cfg_bg_auto_count"><option value="0">0（オフ）</option><option value="1">1枚目のみ</option><option value="2">2枚</option><option value="3">3枚</option></select></div>
+      <div><label>既定の背景</label><select id="cfg_bg_default"></select></div>
+    </div>
+    <label>合成プロンプト（編集可・空欄なら既定を使用）</label>
+    <textarea id="cfg_bg_prompt" style="min-height:110px;font-size:11.5px"></textarea>
+    <div class="rowbtns" style="margin-top:4px"><button id="btnBgPromptReset">既定のプロンプトを読み込む</button></div>
+    <label>背景バリエーション管理（✗で削除・カスタム背景のみ）</label>
+    <div class="bgpick" id="bgMgr"></div>
+    <div class="row2" style="margin-top:8px">
+      <div><label>画像ファイルから背景を追加</label><input id="bgFile" type="file" accept="image/*"></div>
+    </div>
+    <div class="row2">
+      <div style="flex:2"><label>AIで新規背景を生成（日本語OK・1回≒6円）</label><input id="bgGenPrompt" placeholder="例: 桜の花びらが舞う和風の展示台"></div>
+      <div><label>&nbsp;</label><button id="btnBgGen" style="width:100%">🎨 生成して追加</button></div>
+    </div>
+    <b style="font-size:13px;display:block;margin-top:14px">クラウド同期（Supabase・全ブラウザでDB共有）</b>
+    <label>Supabase Project URL（例: https://xxxx.supabase.co）</label><input id="cfg_sb_url">
+    <label>Supabase anon key</label><input id="cfg_sb_key" type="password">
+    <b style="font-size:13px;display:block;margin-top:14px">BASE API認証情報（BASE出品・同期に必要）</b>
+    <label>client_id</label><input id="cfg_client_id">
+    <label>client_secret</label><input id="cfg_client_secret" type="password">
+    <label>refresh_token</label><input id="cfg_refresh_token" type="password">
+    <b style="font-size:13px;display:block;margin-top:14px">価格倍率（基準価格に掛ける・100円単位丸め）</b>
+    <div class="row3">
+      <div><label>メルカリ</label><input id="cfg_mul_mercari" type="number" step="0.01" value="1.00"></div>
+      <div><label>ヤフオク</label><input id="cfg_mul_yahoo" type="number" step="0.01" value="1.00"></div>
+      <div><label>ヤフーフリマ</label><input id="cfg_mul_paypay" type="number" step="0.01" value="1.00"></div>
+    </div>
+    <div class="row3">
+      <div><label>ラクマ</label><input id="cfg_mul_rakuma" type="number" step="0.01" value="1.00"></div>
+      <div><label>BASE</label><input id="cfg_mul_base" type="number" step="0.01" value="1.00"></div>
+      <div><label>eBay/Etsy</label><input id="cfg_mul_ebay" type="number" step="0.01" value="1.00"></div>
+    </div>
+    <div class="row2">
+      <div><label>為替 円/USD（eBay/Etsy下書き用）</label><input id="cfg_jpy_usd" type="number" step="0.1" value="150"></div>
+    </div>
+  </div>
+  <div class="dlgbtns">
+    <button id="btnCloseSettings">閉じる</button>
+    <button id="btnSaveSettings" class="primary">保存</button>
+  </div>
+</dialog>
+
+<script src="dashboard.js"></script>
+</body>
+</html>

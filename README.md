@@ -81,6 +81,7 @@ Nano Banana(gemini-2.5-flash-image)は **1枚あたり $0.039 ≒ 約6円**(1ド
 ## 仕組み・カスタマイズ
 
 - 合成の指示文(プロンプト)は `src/unify-background.mjs` の `DEFAULT_PROMPT` にあります。仕上がりの傾向(影の付け方、配置など)を変えたい場合はここを編集してください。
+- **ブラウザ拡張版**: `crosslist-hub/` に、この背景統一機能を組み込んだ CrossList Hub v1.3(取込時の自動合成・背景バリエーション・プロンプト編集対応)があります。詳細は `crosslist-hub/README.md` と `crosslist-hub/HANDOFF.md` を参照。
 - 背景を差し替えたい場合は `assets/background.png` を置き換えるだけです。
 
 ## トラブルシューティング
