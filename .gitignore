@@ -1,0 +1,13 @@
+# Secrets — never commit API keys
+.env
+.env.*
+!.env.example
+
+# Meshy downloads (3D models are large; keep out of git)
+meshy-output/
+
+# Node
+node_modules/
+
+# OS
+.DS_Store
